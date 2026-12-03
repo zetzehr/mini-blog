@@ -1,19 +1,9 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { cacheLife, cacheTag } from "next/cache";
+import { db } from "./db";
 
 export type Comment = { name: string; text: string; date: string };
 
-const COMMENTS_FILE = path.join(process.cwd(), "content/comments.json");
-
-async function leerTodos(): Promise<Record<string, Comment[]>> {
-  try {
-    const texto = await fs.readFile(COMMENTS_FILE, "utf-8");
-    return JSON.parse(texto);
-  } catch {
-    return {}; // si el archivo no existe, empezamos de cero
-  }
-}
+const comments = db.collection<Comment & { slug: string }>("comments");
 
 // LEER: cacheado y con etiqueta, para poder invalidarlo
 export async function getComments(slug: string): Promise<Comment[]> {
@@ -22,14 +12,11 @@ export async function getComments(slug: string): Promise<Comment[]> {
   cacheTag(`comments-${slug}`);
 
   console.log("💬 Leyendo comments:", slug);
-  const todos = await leerTodos();
-  return todos[slug] ?? [];
+  const docs = await comments.find({ slug }).sort({ date: 1 }).toArray();
+  return docs.map(({ name, text, date }) => ({ name, text, date }));
 }
 
 // ESCRIBIR: añade un comentario a la lista del post
 export async function addComment(slug: string, comment: Comment) {
-  const todos = await leerTodos(); // 1. leer todo el JSON
-  if (todos[slug] === undefined) todos[slug] = []; // 2. asegurar que el post tiene lista
-  todos[slug].push(comment); // 3. añadir el comentario
-  await fs.writeFile(COMMENTS_FILE, JSON.stringify(todos, null, 2)); // 4. guardar
+  await comments.insertOne({ slug, ...comment });
 }

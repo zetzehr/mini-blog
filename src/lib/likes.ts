@@ -1,17 +1,7 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { cacheLife, cacheTag } from "next/cache";
+import { db } from "./db";
 
-const LIKES_FILE = path.join(process.cwd(), "content/likes.json");
-
-async function leerTodos(): Promise<Record<string, number>> {
-  try {
-    const texto = await fs.readFile(LIKES_FILE, "utf-8");
-    return JSON.parse(texto);
-  } catch {
-    return {}; // si el archivo no existe, empezamos de cero
-  }
-}
+const likes = db.collection<{ slug: string; total: number }>("likes");
 
 // LEER: cacheado y con etiqueta, para poder invalidarlo
 export async function getLikes(slug: string): Promise<number> {
@@ -20,14 +10,16 @@ export async function getLikes(slug: string): Promise<number> {
   cacheTag(`likes-${slug}`);
 
   console.log("❤️ Leyendo likes:", slug);
-  const todos = await leerTodos();
-  return todos[slug] ?? 0;
+  const doc = await likes.findOne({ slug });
+  return doc?.total ?? 0;
 }
 
 // ESCRIBIR: suma un like y devuelve el total
 export async function addLike(slug: string): Promise<number> {
-  const todos = await leerTodos();
-  todos[slug] = (todos[slug] ?? 0) + 1;
-  await fs.writeFile(LIKES_FILE, JSON.stringify(todos, null, 2));
-  return todos[slug];
+  const doc = await likes.findOneAndUpdate(
+    { slug }, // 1. busca el post
+    { $inc: { total: 1 } }, // 2. súmale 1
+    { upsert: true, returnDocument: "after" }, // 3. opciones
+  );
+  return doc?.total ?? 0;
 }
